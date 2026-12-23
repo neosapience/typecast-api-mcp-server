@@ -88,6 +88,67 @@ list before using the ID in TTS.
 
 ## Setup
 
+### Run the Rust server
+
+Install Rust 1.88 or later and build from the repository root.
+
+```bash
+cargo build --release --locked
+```
+
+Set your MCP client's `command` to the absolute path to
+`target/release/typecast-api-mcp-server`.
+The binary defaults to stdio and reads the local environment variables below.
+To start it from the repository root, run `cargo run --release --locked`.
+
+For legacy SSE, pass `--transport sse` and connect to
+`http://127.0.0.1:8000/sse`.
+Legacy SSE binds to loopback and uses the server's local API key and files.
+Local playback uses `afplay` on macOS and `ffplay` on other platforms.
+
+To run Streamable HTTP on loopback, use this command.
+
+```bash
+MCP_REMOTE_MODE=true MCP_BIND_HOST=127.0.0.1 PORT=8000 \
+  PUBLIC_FILE_URL=http://127.0.0.1:8000/files \
+  cargo run --release --locked -- --transport streamable-http
+```
+
+Connect to `http://127.0.0.1:8000/mcp`.
+Send the Typecast API key on each authenticated request.
+The server derives the allowed browser origin from `PUBLIC_FILE_URL`.
+Set `TYPECAST_OUTPUT_DIR` to a private directory for hosted audio.
+Set `MCP_FILE_TTL_SECONDS` to change the one-hour download expiry.
+The Rust server accepts base64 audio uploads up to 25 MiB after decoding.
+Synthesis ends with an error if the upstream sends no data for 120 seconds.
+
+Override `TYPECAST_API_HOST` and `DOCS_SERVICE_URL` to use local fixtures.
+The server appends `/__mcp/search` to `DOCS_SERVICE_URL`.
+Set `PORT` to use a different port for either HTTP transport.
+Streamable HTTP binds to `0.0.0.0` by default.
+
+#### Verify the Rust port
+
+```bash
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --release --locked
+uv run --locked python -m unittest discover -s tests
+uv run --locked python scripts/export_mcp_tools.py --check
+uv run --locked python scripts/mcp_parity.py
+```
+
+Add `--benchmark` to `scripts/mcp_parity.py` to time the release binary and
+the Python server against the same loopback fixtures.
+Both servers use `app/knowledge.md` for their initialization instructions.
+After changing the Python tool definitions, run the following command to
+refresh the Rust tool metadata.
+
+```bash
+uv run --locked python scripts/export_mcp_tools.py
+```
+
 ### Hosted Server
 
 The hosted Streamable HTTP endpoint is:

@@ -31,4 +31,4 @@ packages = ["app"]
 dev = ["mcp[cli]>=1.29.0,<2"]
 
 [tool.hatch.build]
-include = ["app/**/*.py", "README.md", "LICENSE"]
+include = ["app/**/*.py", "app/knowledge.md", "README.md", "LICENSE"]

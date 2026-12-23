@@ -1,0 +1,772 @@
+[
+  {
+    "name": "search_documentation",
+    "title": "Search the Typecast API documentation without authentication",
+    "description": "",
+    "inputSchema": {
+      "properties": {
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "limit": {
+          "default": 5,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "search_documentationArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Result",
+          "type": "array"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "search_documentationOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_voices",
+    "title": "Get a list of available voices using V3 API with filtering support",
+    "description": "Get a list of available voices for text-to-speech using V3 API.\n\n    Args:\n        model: Optional filter for specific TTS models (ssfm-v21, ssfm-v30 or ssfm-v31).\n        gender: Optional filter for voice gender (male or female).\n        age: Optional filter for voice age group (child, teenager, young_adult, middle_age, elder).\n        use_cases: Optional filter for voice use case (e.g. 'audiobook', 'narration', 'documentary').\n            Pass a single use case string supported by the V3 voices endpoint.\n\n    Returns:\n        List of available voices with enhanced metadata including gender, age, and use cases.\n    ",
+    "inputSchema": {
+      "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "gender": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gender"
+        },
+        "age": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age"
+        },
+        "use_cases": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Use Cases"
+        }
+      },
+      "title": "get_voicesArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "recommend_voices",
+    "title": "Recommend Typecast voices from a text description",
+    "description": "Recommend voices that match a natural-language text description.\n\n    The recommendation API returns only voice_id, voice_name, and score. Call\n    get_voices or get_voice with the returned IDs when you need metadata such as\n    supported models, emotions, gender, age, or use cases before making a TTS\n    request.\n\n    Args:\n        query: Text description of the desired style, mood, language, use case,\n            or content context.\n        count: Maximum number of recommendations to return. Must be 1-10.\n\n    Returns:\n        Recommended voice candidates sorted by relevance score.\n    ",
+    "inputSchema": {
+      "properties": {
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "count": {
+          "default": 5,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "recommend_voicesArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Result",
+          "type": "array"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "recommend_voicesOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_voice",
+    "title": "Get detailed information for a specific voice by ID using V3 API",
+    "description": "Get detailed information for a specific voice by ID using V3 API.\n\n    Args:\n        voice_id: The voice ID (e.g., 'tc_672c5f5ce59fac2a48faeaee')\n\n    Returns:\n        Voice information with enhanced metadata including gender, age, use cases, and supported models with emotions.\n    ",
+    "inputSchema": {
+      "properties": {
+        "voice_id": {
+          "title": "Voice Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "voice_id"
+      ],
+      "title": "get_voiceArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "clone_voice",
+    "title": "Create a quick-cloned custom voice from a local WAV or MP3 audio sample",
+    "description": "Create a quick-cloned custom voice.\n\n    Calls POST /v1/custom-voices/instant-clone with multipart form data. Use the returned\n    voice_id with text_to_speech, text_to_speech_stream, or\n    text_to_speech_with_timestamps. Delete temporary cloned voices with\n    delete_cloned_voice when they are no longer needed.\n\n    Args:\n        name: Display name for the cloned voice. Must be 1-30 characters.\n        audio_file_path: Local WAV or MP3 sample path. Maximum file size is 25 MB.\n        model: Voice cloning model. Default: ssfm-v30.\n        audio_base64: Base64-encoded WAV or MP3 sample for a remote MCP server.\n        audio_filename: Filename with .wav or .mp3 extension for audio_base64.\n\n    Returns:\n        Dict returned by the Typecast API plus normalized handoff fields:\n            voice_id, cloned_voice_id, next_step_voice_id, next_step_model.\n    ",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "audio_file_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audio File Path"
+        },
+        "model": {
+          "default": "ssfm-v30",
+          "title": "Model",
+          "type": "string"
+        },
+        "audio_base64": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audio Base64"
+        },
+        "audio_filename": {
+          "default": "voice.wav",
+          "title": "Audio Filename",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "clone_voiceArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "create_professional_voice",
+    "title": "Start asynchronous professional custom voice cloning",
+    "description": "Start professional cloning and return a Custom Voice in training state.\n\n    Poll ``get_custom_voice`` until its status becomes ``completed`` or\n    ``failed``; professional cloning can take up to two hours.\n    ",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "audio_file_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audio File Path"
+        },
+        "model": {
+          "default": "ssfm-v30",
+          "title": "Model",
+          "type": "string"
+        },
+        "audio_base64": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audio Base64"
+        },
+        "audio_filename": {
+          "default": "voice.wav",
+          "title": "Audio Filename",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "language"
+      ],
+      "title": "create_professional_voiceArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_custom_voices",
+    "title": "List custom voices owned by the authenticated account",
+    "description": "Return instant and professional custom voices, including their status.",
+    "inputSchema": {
+      "properties": {},
+      "title": "get_custom_voicesArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Result",
+          "type": "array"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "get_custom_voicesOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_custom_voice",
+    "title": "Get a custom voice and its cloning status",
+    "description": "Return a single owned custom voice, including training or failure status.",
+    "inputSchema": {
+      "properties": {
+        "voice_id": {
+          "title": "Voice Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "voice_id"
+      ],
+      "title": "get_custom_voiceArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "delete_cloned_voice",
+    "title": "Delete a quick-cloned custom voice by voice ID",
+    "description": "Delete a quick-cloned custom voice.\n\n    Args:\n        voice_id: Cloned voice ID returned by clone_voice. Must start with uc_.\n\n    Returns:\n        Dict with success=true and the deleted voice_id.\n    ",
+    "inputSchema": {
+      "properties": {
+        "voice_id": {
+          "title": "Voice Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "voice_id"
+      ],
+      "title": "delete_cloned_voiceArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "text_to_speech",
+    "title": "Convert text to speech using the specified voice and parameters",
+    "description": "Convert text to speech using the specified voice and parameters\n\n    Args:\n        voice_id: ID of the voice to use\n        text: Text to convert to speech\n        model: TTS model to use (ssfm-v21, ssfm-v30 or ssfm-v31; default: ssfm-v30)\n        emotion_type: For ssfm-v30/ssfm-v31: 'preset' for explicit emotion or 'smart' for context-aware inference (default: preset)\n        emotion_preset: Emotion preset type. v21: normal/happy/sad/angry. v30: adds whisper/toneup/tonedown (default: normal)\n        emotion_intensity: Intensity of the emotion, between 0.0 and 2.0 (default: 1.0)\n        previous_text: For smart mode - previous context text for emotion inference\n        next_text: For smart mode - next context text for emotion inference\n        volume: Audio volume level, between 0 and 200 (default: 100)\n        audio_pitch: Audio pitch adjustment, between -12 and 12 (default: 0)\n        audio_tempo: Audio playback speed, between 0.5 and 2.0 (default: 1.0)\n        audio_format: Audio format, either 'wav' or 'mp3' (default: wav)\n        target_lufs: Optional absolute loudness normalization target in LUFS (-70.0 ~ 0.0).\n            Mutually exclusive with a custom volume value on this non-streaming endpoint.\n        remove_silence_ms: Remaining detected silence in milliseconds (integer 0–1000).\n            Zero removes silence; None disables length-based silence processing.\n\n    Returns:\n        Local mode: path to the saved audio file.\n        Remote mode: dict with audio_url and expires_in_seconds.\n    ",
+    "inputSchema": {
+      "properties": {
+        "voice_id": {
+          "title": "Voice Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "model": {
+          "default": "ssfm-v30",
+          "title": "Model",
+          "type": "string"
+        },
+        "emotion_type": {
+          "default": "preset",
+          "title": "Emotion Type",
+          "type": "string"
+        },
+        "emotion_preset": {
+          "default": "normal",
+          "title": "Emotion Preset",
+          "type": "string"
+        },
+        "emotion_intensity": {
+          "default": 1.0,
+          "title": "Emotion Intensity",
+          "type": "number"
+        },
+        "previous_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Text"
+        },
+        "next_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Text"
+        },
+        "volume": {
+          "default": 100,
+          "title": "Volume",
+          "type": "integer"
+        },
+        "audio_pitch": {
+          "default": 0,
+          "title": "Audio Pitch",
+          "type": "integer"
+        },
+        "audio_tempo": {
+          "default": 1.0,
+          "title": "Audio Tempo",
+          "type": "number"
+        },
+        "audio_format": {
+          "default": "wav",
+          "title": "Audio Format",
+          "type": "string"
+        },
+        "target_lufs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Lufs"
+        },
+        "remove_silence_ms": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remove Silence Ms"
+        }
+      },
+      "required": [
+        "voice_id",
+        "text"
+      ],
+      "title": "text_to_speechArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": true,
+              "type": "object"
+            }
+          ],
+          "title": "Result"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "text_to_speechOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "play_audio",
+    "title": "Play the generated audio file",
+    "description": "Play the audio file at the specified path\n\n    Args:\n        file_path: Path to the audio file to play\n\n    Returns:\n        Status message\n    ",
+    "inputSchema": {
+      "properties": {
+        "file_path": {
+          "title": "File Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_path"
+      ],
+      "title": "play_audioArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "play_audioOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "text_to_speech_stream",
+    "title": "Convert text to speech with chunked streaming for low-latency delivery",
+    "description": "Convert text to speech via the streaming endpoint and save the result.\n\n    Calls POST /v1/text-to-speech/stream which returns chunked audio data\n    in real time. The chunks are concatenated and saved as a single file.\n\n    Note: the streaming endpoint does not accept volume, but supports\n    target_lufs for absolute loudness normalization.\n\n    Args:\n        voice_id: ID of the voice to use\n        text: Text to convert to speech\n        model: TTS model (ssfm-v21, ssfm-v30 or ssfm-v31, default: ssfm-v30)\n        emotion_type: For ssfm-v30/ssfm-v31: 'preset' or 'smart' (default: preset)\n        emotion_preset: Emotion preset name (default: normal)\n        emotion_intensity: Emotion intensity, 0.0 ~ 2.0 (default: 1.0)\n        previous_text: For smart mode - previous context text\n        next_text: For smart mode - next context text\n        audio_pitch: -12 ~ 12 (default: 0)\n        audio_tempo: 0.5 ~ 2.0 (default: 1.0)\n        audio_format: 'wav' or 'mp3' (default: wav)\n        target_lufs: Optional absolute loudness normalization target in LUFS (-70.0 ~ 0.0)\n        remove_silence_ms: Remaining detected silence in milliseconds (integer 0–1000).\n            Zero removes silence; None disables this processing. Playback may need buffering.\n\n    Returns:\n        Local mode: path to the saved audio file.\n        Remote mode: dict with audio_url and expires_in_seconds.\n    ",
+    "inputSchema": {
+      "properties": {
+        "voice_id": {
+          "title": "Voice Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "model": {
+          "default": "ssfm-v30",
+          "title": "Model",
+          "type": "string"
+        },
+        "emotion_type": {
+          "default": "preset",
+          "title": "Emotion Type",
+          "type": "string"
+        },
+        "emotion_preset": {
+          "default": "normal",
+          "title": "Emotion Preset",
+          "type": "string"
+        },
+        "emotion_intensity": {
+          "default": 1.0,
+          "title": "Emotion Intensity",
+          "type": "number"
+        },
+        "previous_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Text"
+        },
+        "next_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Text"
+        },
+        "audio_pitch": {
+          "default": 0,
+          "title": "Audio Pitch",
+          "type": "integer"
+        },
+        "audio_tempo": {
+          "default": 1.0,
+          "title": "Audio Tempo",
+          "type": "number"
+        },
+        "audio_format": {
+          "default": "wav",
+          "title": "Audio Format",
+          "type": "string"
+        },
+        "target_lufs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Lufs"
+        },
+        "remove_silence_ms": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remove Silence Ms"
+        }
+      },
+      "required": [
+        "voice_id",
+        "text"
+      ],
+      "title": "text_to_speech_streamArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": true,
+              "type": "object"
+            }
+          ],
+          "title": "Result"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "text_to_speech_streamOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_my_subscription",
+    "title": "Get the authenticated user's subscription plan, credit usage, and concurrency limit",
+    "description": "Get the authenticated user's subscription information.\n\n    Calls GET /v1/users/me/subscription and returns the plan tier, credits\n    (used / total), and concurrency limit.\n\n    Returns:\n        Dict with this shape:\n            {\n                \"plan\": \"free\" | \"lite\" | \"plus\" | \"custom\",\n                \"credits\": {\"plan_credits\": int, \"used_credits\": int},\n                \"limits\": {\"concurrency_limit\": int}\n            }\n    ",
+    "inputSchema": {
+      "properties": {},
+      "title": "get_my_subscriptionArguments",
+      "type": "object"
+    }
+  },
+  {
+    "name": "text_to_speech_with_timestamps",
+    "title": "Convert text to speech with word- or character-level timestamp alignment for caption generation",
+    "description": "Convert text to speech and return timestamp alignment for caption generation.\n\n    Calls POST /v1/text-to-speech/with-timestamps. Saves the audio file and\n    returns the file path together with the raw alignment payload (words and\n    characters arrays as returned by the server).\n\n    For non-whitespace languages such as jpn or zho, pass granularity='char'\n    or 'both'. With 'word' on those languages the server collapses the entire\n    sentence into a single word segment.\n\n    Args:\n        voice_id: ID of the voice to use\n        text: Text to convert to speech\n        model: TTS model (default: ssfm-v30)\n        granularity: 'word', 'char', or 'both'. None lets the server use its\n            default (word). For jpn/zho prefer 'char' or 'both'.\n        emotion_type, emotion_preset, emotion_intensity, previous_text,\n        next_text, language, volume, audio_pitch, audio_tempo, audio_format:\n            same shape as text_to_speech.\n        remove_silence_ms: Remaining detected silence in milliseconds (integer 0–1000).\n            Zero removes silence; None disables this processing. Timestamps align to processed audio.\n\n    Returns:\n        Dict:\n            - local mode: 'audio_path' — path to the saved audio file\n            - remote mode: 'audio_url' and 'expires_in_seconds'\n            - 'words': list | None — word-level alignment when available\n            - 'characters': list | None — character-level alignment when available\n            - 'raw': dict — full server response with the audio bytes stripped\n    ",
+    "inputSchema": {
+      "properties": {
+        "voice_id": {
+          "title": "Voice Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "model": {
+          "default": "ssfm-v30",
+          "title": "Model",
+          "type": "string"
+        },
+        "granularity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Granularity"
+        },
+        "emotion_type": {
+          "default": "preset",
+          "title": "Emotion Type",
+          "type": "string"
+        },
+        "emotion_preset": {
+          "default": "normal",
+          "title": "Emotion Preset",
+          "type": "string"
+        },
+        "emotion_intensity": {
+          "default": 1.0,
+          "title": "Emotion Intensity",
+          "type": "number"
+        },
+        "previous_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Text"
+        },
+        "next_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Text"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "volume": {
+          "default": 100,
+          "title": "Volume",
+          "type": "integer"
+        },
+        "audio_pitch": {
+          "default": 0,
+          "title": "Audio Pitch",
+          "type": "integer"
+        },
+        "audio_tempo": {
+          "default": 1.0,
+          "title": "Audio Tempo",
+          "type": "number"
+        },
+        "audio_format": {
+          "default": "wav",
+          "title": "Audio Format",
+          "type": "string"
+        },
+        "target_lufs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Lufs"
+        },
+        "remove_silence_ms": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remove Silence Ms"
+        }
+      },
+      "required": [
+        "voice_id",
+        "text"
+      ],
+      "title": "text_to_speech_with_timestampsArguments",
+      "type": "object"
+    }
+  }
+]
