@@ -291,18 +291,16 @@ fn sensitive_header(bytes: &[u8]) -> Result<HeaderValue> {
 }
 
 fn request_key(headers: &HeaderMap) -> Option<HeaderValue> {
-    let key = headers
-        .get("x-api-key")
-        .map(HeaderValue::as_bytes)
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            let auth = headers.get(header::AUTHORIZATION)?.as_bytes();
-            let prefix = auth.get(..7)?;
-            prefix
-                .eq_ignore_ascii_case(b"bearer ")
-                .then_some(&auth[7..])
-        })?;
-    let key = std::str::from_utf8(key).ok()?;
+    let key = if let Some(key) = headers.get("x-api-key").filter(|v| !v.is_empty()) {
+        std::str::from_utf8(key.as_bytes()).ok()?
+    } else {
+        let auth = std::str::from_utf8(headers.get(header::AUTHORIZATION)?.as_bytes()).ok()?;
+        let (scheme, token) = auth.split_once(' ')?;
+        if !scheme.eq_ignore_ascii_case("bearer") {
+            return None;
+        }
+        token.trim_start_matches(' ')
+    };
     let len = key
         .char_indices()
         .nth(512)
@@ -457,7 +455,7 @@ mod tests {
         headers.insert("x-api-key", HeaderValue::from_static("local-test-key"));
         headers.insert(
             header::AUTHORIZATION,
-            HeaderValue::from_static("bEaReR other-key"),
+            HeaderValue::from_static("bEaReR   other-key"),
         );
         let credentials = Credentials {
             key: request_key(&headers),
@@ -473,6 +471,8 @@ mod tests {
         assert_eq!(credentials.redact("echo local-test-key"), "echo [redacted]");
         headers.remove("x-api-key");
         assert_eq!(request_key(&headers).unwrap(), "other-key");
+        headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer   "));
+        assert!(request_key(&headers).is_none());
         assert!(request_key(&HeaderMap::new()).is_none());
     }
 
