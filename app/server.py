@@ -838,7 +838,15 @@ async def text_to_speech(
             headers=_api_headers(),
         )
         if response.status_code != 200:
-            raise ToolError(f"Failed to generate speech: {response.status_code}")
+            suffix = ""
+            if response.status_code == 403 and len(response.content) <= 16_384:
+                try:
+                    problem = response.json()
+                except (ValueError, RecursionError):
+                    problem = None
+                if isinstance(problem, dict) and problem.get("error_code") == "UNUSUAL_ACTIVITY_DETECTED":
+                    suffix = " (UNUSUAL_ACTIVITY_DETECTED)"
+            raise ToolError(f"Failed to generate speech: {response.status_code}{suffix}")
 
         safe_text = _sanitize_for_filename(re.sub(r'\s+', '', text[:10]))
         safe_voice = _sanitize_for_filename(voice_id)

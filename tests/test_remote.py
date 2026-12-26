@@ -35,6 +35,23 @@ from starlette.requests import Request
 
 
 class RemoteModeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_speech_errors_keep_only_the_account_restriction_code(self):
+        for response, restricted in [
+            (httpx.Response(403, json={"error_code": "UNUSUAL_ACTIVITY_DETECTED", "detail": "private marker"}), True),
+            (httpx.Response(403, json={"error_code": "AUTH_PERMISSION_DENIED", "detail": "UNUSUAL_ACTIVITY_DETECTED"}), False),
+            (httpx.Response(403, text="private marker"), False),
+            (httpx.Response(403, json={"error_code": "UNUSUAL_ACTIVITY_DETECTED", "data": "x" * 16_384}), False),
+            (httpx.Response(502, json={"error_code": "UNUSUAL_ACTIVITY_DETECTED"}), False),
+        ]:
+            with patch("app.server.API_KEY", "fixture"), patch("app.server.REMOTE_MODE", False), patch.object(
+                httpx.AsyncClient, "post", return_value=response
+            ) as post:
+                with self.assertRaises(ToolError) as raised:
+                    await text_to_speech("tc_fixture", "test")
+            post.assert_awaited_once()
+            expected = f"Failed to generate speech: {response.status_code}"
+            self.assertEqual(str(raised.exception), expected + (" (UNUSUAL_ACTIVITY_DETECTED)" if restricted else ""))
+
     async def test_v3_voice_and_custom_voice_routes(self):
         class Response:
             def __init__(self, status_code, payload):
