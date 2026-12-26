@@ -108,7 +108,11 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(r.status_code, 413)
                     invalid = {**key, "X-Typecast-Integration-Source": "unknown"}
                     self.assertEqual((await client.post("/mcp", headers=invalid, content=data)).status_code, 400)
-                    for extra in [{"Mcp-Name": "get_voices"}, {"Mcp-Method": "tools/list"}]:
+                    for extra in [
+                        {"Mcp-Name": "get_voices"}, {"Mcp-Method": "tools/list"},
+                        {"MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call"},
+                        {"MCP-Protocol-Version": "2026-07-28", "Mcp-Name": "clone_voice"},
+                    ]:
                         res = await client.post("/mcp", headers={**key, **extra}, content=data)
                         self.assertEqual(res.status_code, 413)
                     upstream.assert_not_called()
@@ -116,6 +120,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                     checked = []
 
                     def validate(req):
+                        self.assertEqual(app.upload_slots.value, 4)
                         self.assertEqual(req.method, "GET")
                         self.assertEqual(req.url.path, "/v1/users/me/subscription")
                         checked.append(req.headers["X-API-KEY"])
@@ -150,6 +155,27 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                     upstream.assert_not_called()
                     for _ in range(4):
                         app.upload_slots.release()
+                async def wait_for_key_check():
+                    await client.post("/mcp", content=b" " * 1024)
+
+                # Four lookups plus four waiting prefixes, without reserving any upload slots.
+                factory = httpx.AsyncClient
+                def fake_client(**kwargs):
+                    return factory(transport=httpx.MockTransport(stall), **kwargs)
+
+                with patch("app.server.httpx.AsyncClient", side_effect=fake_client), anyio.fail_after(2):
+                    async with anyio.create_task_group() as tasks:
+                        for _ in range(8):
+                            tasks.start_soon(wait_for_key_check)
+                        await anyio.wait_all_tasks_blocked()
+                        self.assertEqual(app.upload_checks.statistics().tasks_waiting, 4)
+                        self.assertEqual(app.upload_slots.value, 4)
+                        self.assertEqual((await client.post("/mcp", content=b" " * 1024)).status_code, 429)
+                        self.assertEqual((await client.get("/health")).status_code, 200)
+                        tasks.cancel_scope.cancel()
+                self.assertEqual(app.upload_checks.value, 4)
+                self.assertEqual(app.upload_checks.statistics().tasks_waiting, 0)
+
                 mock = httpx.AsyncClient(transport=httpx.MockTransport(stall))
                 with patch("app.server.httpx.AsyncClient", return_value=mock), patch("app.server.UPLOAD_AUTH_SECONDS", .02):
                     with anyio.fail_after(2):
