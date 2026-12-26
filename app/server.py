@@ -120,7 +120,7 @@ class ApiKeyMiddleware:
             api_key = headers.get(b"x-api-key")
             authorization = headers.get(b"authorization", b"")
             if not api_key and authorization.lower().startswith(b"bearer "):
-                api_key = authorization[7:]
+                api_key = authorization[7:].lstrip(b" ")
             if api_key:
                 api_key = api_key.decode("utf-8", errors="ignore")[:512]
             source = headers.get(b"x-typecast-integration-source")

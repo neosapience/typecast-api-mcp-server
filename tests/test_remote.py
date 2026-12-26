@@ -201,7 +201,7 @@ class RemoteModeTests(unittest.IsolatedAsyncioTestCase):
              patch("app.server.httpx.__version__", "0.28.1"):
             for headers in [
                 [(b"x-api-key", b"tc-request-key")],
-                [(b"authorization", b"bEaReR tc-bearer-key")],
+                [(b"authorization", b"bEaReR   tc-bearer-key")],
                 [
                     (b"x-api-key", b"tc-attributed-key"),
                     (b"x-typecast-integration-source", b"api-docs"),
