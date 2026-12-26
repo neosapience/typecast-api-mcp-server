@@ -279,11 +279,29 @@ def tool_result(result):
 
 
 async def exercise_remote(rpc, output, records, kind):
-    await rpc.initialize()
     metadata = json.loads((ROOT / "app/mcp_tools.json").read_text())
+    remote_tools = [tool for tool in metadata if tool["name"] != "play_audio"]
     auth = {"X-API-KEY": KEY}
+    if kind == "rust":
+        version = "2026-07-28"
+        params = {"_meta": {
+            "io.modelcontextprotocol/protocolVersion": version,
+            "io.modelcontextprotocol/clientInfo": {"name": "parity-fixture", "version": "0.1"},
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }}
+        headers = {"MCP-Protocol-Version": version, "Mcp-Method": "server/discover"}
+        discovery = await rpc.request("server/discover", params, headers)
+        assert {VERSION, version} <= set(discovery["supportedVersions"])
+        headers["Mcp-Method"] = "tools/list"
+        assert (await rpc.request("tools/list", params, {**headers, **auth}))["tools"] == remote_tools
+        assert (await rpc.request("tools/list", params, headers))["tools"] == metadata[:1]
+        name = "search_documentation"
+        call = {**params, "name": name, "arguments": {"query": "voice", "limit": 2}}
+        result = await rpc.request("tools/call", call, {**headers, "Mcp-Method": "tools/call", "Mcp-Name": name})
+        assert tool_result(result) == RESULTS[:2]
+    await rpc.initialize()
     assert (await rpc.request("tools/list"))["tools"] == metadata[:1]
-    assert (await rpc.request("tools/list", headers=auth))["tools"] == [tool for tool in metadata if tool["name"] != "play_audio"]
+    assert (await rpc.request("tools/list", headers=auth))["tools"] == remote_tools
     for method, expected in [("prompts/list", "prompts"), ("resources/list", "resources"),
                              ("resources/templates/list", "resourceTemplates")]:
         assert (await rpc.request(method))[expected] == []

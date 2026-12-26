@@ -1,4 +1,4 @@
-use std::{borrow::Cow, env, path::PathBuf, sync::Arc, time::Duration};
+use std::{env, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use axum::http::{HeaderMap, HeaderValue, header, request::Parts};
@@ -7,8 +7,8 @@ use rmcp::{
     ServerHandler,
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData,
-        Implementation, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
-        ServerCapabilities, ServerConfig, Tool,
+        Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+        Tool,
     },
     service::{RequestContext, RoleServer},
 };
@@ -155,13 +155,8 @@ impl ServerHandler for Typecast {
         resources.list_changed = Some(false);
         resources.subscribe = Some(false);
         ServerConfig::new(capabilities)
-            .with_protocol_version(ProtocolVersion::V_2025_11_25)
             .with_server_info(Implementation::new(SERVER_NAME, VERSION))
             .with_instructions(include_str!("../app/knowledge.md"))
-    }
-
-    fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
-        Cow::Borrowed(ProtocolVersion::known_up_to(&ProtocolVersion::V_2025_11_25))
     }
 
     async fn list_tools(
