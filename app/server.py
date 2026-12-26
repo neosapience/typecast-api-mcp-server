@@ -5,6 +5,7 @@ import platform
 import re
 import secrets
 import time
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from enum import Enum
@@ -16,12 +17,14 @@ from urllib.parse import quote, urlencode
 import anyio
 import httpx
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 
 MCP_V2 = version("mcp").startswith("2.")
 if MCP_V2:
     from mcp.server import MCPServer
+    from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE
     from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 else:
     from mcp.server.fastmcp import FastMCP as MCPServer
@@ -37,6 +40,10 @@ PUBLIC_FILE_URL = os.environ.get("PUBLIC_FILE_URL", "https://typecast.ai/docs/mc
 REMOTE_MODE = os.environ.get("MCP_REMOTE_MODE", "").lower() in {"1", "true", "yes"}
 REMOTE_FILE_TTL_SECONDS = int(os.environ.get("MCP_FILE_TTL_SECONDS", "3600"))
 QUICK_CLONING_MAX_FILE_SIZE = 25 * 1024 * 1024
+UPLOAD_LIMIT = 40 * 1024 * 1024
+UPLOAD_CONCURRENCY = 4
+UPLOAD_AUTH_SECONDS = 5
+UPLOAD_BODY_SECONDS = 120
 PUBLIC_TOOLS = {"search_documentation"}
 _request_api_key: ContextVar[str | None] = ContextVar("request_api_key", default=None)
 _request_attribution: ContextVar[tuple[str | None, str | None] | None] = ContextVar(
@@ -108,9 +115,72 @@ class TypecastMCP(MCPServer):
         return await super().call_tool(name, arguments)
 
 
+@asynccontextmanager
+async def _guard_upload(receive, headers, slots, checks, method):
+    # The SDK buffers the body, so enforce the public limit as chunks arrive, before JSON parsing.
+    received = 0
+    acquired = False
+    deadline = None
+
+    async def guarded():
+        nonlocal received, acquired, deadline
+        if deadline is None:
+            message = await receive()
+        else:
+            try:
+                with anyio.fail_after(max(0, deadline - anyio.current_time())):
+                    message = await receive()
+            except TimeoutError:
+                raise HTTPException(408) from None
+        before = received
+        received += len(message.get("body", b""))
+        if before <= DEFAULT_MAX_REQUEST_BODY_SIZE < received:
+            # Legacy clients provide the tool name only inside the JSON body.
+            rpc = headers.get(b"mcp-method")
+            name = headers.get(b"mcp-name")
+            if (
+                method != "POST" or not _request_api_key.get() or received > UPLOAD_LIMIT
+                or rpc not in (None, b"tools/call")
+                or name not in (None, b"clone_voice", b"create_professional_voice")
+                or (headers.get(b"mcp-protocol-version") == b"2026-07-28" and not (rpc and name))
+            ):
+                raise HTTPException(413)
+            try:
+                auth = _api_headers()
+                # Bound pending body prefixes and key lookups separately from validated uploads.
+                if not slots.value or checks.statistics().tasks_waiting >= UPLOAD_CONCURRENCY:
+                    raise HTTPException(429)
+                with anyio.fail_after(UPLOAD_AUTH_SECONDS):
+                    async with checks, httpx.AsyncClient(timeout=UPLOAD_AUTH_SECONDS) as client, client.stream(
+                        "GET", f"{API_HOST}/v1/users/me/subscription", headers=auth
+                    ) as check:
+                        if check.status_code != 200:
+                            raise HTTPException(413 if check.status_code in (401, 403) else 503)
+                slots.acquire_nowait()
+                acquired = True
+            except anyio.WouldBlock:
+                raise HTTPException(429) from None
+            except (ToolError, UnicodeError, httpx.LocalProtocolError):
+                raise HTTPException(400) from None
+            except (TimeoutError, httpx.HTTPError):
+                raise HTTPException(503) from None
+            deadline = anyio.current_time() + UPLOAD_BODY_SECONDS
+        if not message.get("more_body", False):
+            deadline = None
+        return message
+
+    try:
+        yield guarded
+    finally:
+        if acquired:
+            slots.release()
+
+
 class ApiKeyMiddleware:
     def __init__(self, asgi_app):
         self.asgi_app = asgi_app
+        self.upload_slots = anyio.Semaphore(UPLOAD_CONCURRENCY)
+        self.upload_checks = anyio.Semaphore(UPLOAD_CONCURRENCY)
 
     async def __call__(self, scope, receive, send):
         api_key = None
@@ -133,7 +203,11 @@ class ApiKeyMiddleware:
         api_key_token = _request_api_key.set(api_key)
         attribution_token = _request_attribution.set(attribution)
         try:
-            await self.asgi_app(scope, receive, send)
+            if MCP_V2 and scope["type"] == "http":
+                async with _guard_upload(receive, headers, self.upload_slots, self.upload_checks, scope.get("method")) as guarded:
+                    await self.asgi_app(scope, guarded, send)
+            else:
+                await self.asgi_app(scope, receive, send)
         finally:
             _request_attribution.reset(attribution_token)
             _request_api_key.reset(api_key_token)
@@ -240,7 +314,10 @@ def create_http_app():
     if not REMOTE_MODE:
         raise RuntimeError("MCP_REMOTE_MODE=true is required for Streamable HTTP")
     if MCP_V2:
-        return ApiKeyMiddleware(app.streamable_http_app(host="0.0.0.0", stateless_http=True))
+        # A 25 MiB quick-clone sample expands to just over 33 MiB in base64.
+        return ApiKeyMiddleware(app.streamable_http_app(
+            host="0.0.0.0", stateless_http=True, max_request_body_size=UPLOAD_LIMIT,
+        ))
     return ApiKeyMiddleware(app.streamable_http_app())
 
 
