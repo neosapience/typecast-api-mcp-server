@@ -16,7 +16,6 @@ from urllib.parse import quote, urlencode
 
 import anyio
 import httpx
-from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -25,6 +24,7 @@ from starlette.responses import FileResponse, JSONResponse
 MCP_V2 = version("mcp").startswith("2.")
 if MCP_V2:
     from mcp.server import MCPServer
+    from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE
     from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 else:
     from mcp.server.fastmcp import FastMCP as MCPServer
@@ -115,7 +115,7 @@ class TypecastMCP(MCPServer):
 
 
 @asynccontextmanager
-async def _guard_upload(receive, headers, slots):
+async def _guard_upload(receive, headers, slots, method):
     # The SDK buffers the body, so enforce the public limit as chunks arrive, before JSON parsing.
     received = 0
     acquired = False
@@ -136,7 +136,7 @@ async def _guard_upload(receive, headers, slots):
         if before <= DEFAULT_MAX_REQUEST_BODY_SIZE < received:
             # Legacy clients provide the tool name only inside the JSON body.
             if (
-                not _request_api_key.get() or received > UPLOAD_LIMIT
+                method != "POST" or not _request_api_key.get() or received > UPLOAD_LIMIT
                 or headers.get(b"mcp-method") not in (None, b"tools/call")
                 or headers.get(b"mcp-name") not in (None, b"clone_voice", b"create_professional_voice")
             ):
@@ -195,8 +195,8 @@ class ApiKeyMiddleware:
         api_key_token = _request_api_key.set(api_key)
         attribution_token = _request_attribution.set(attribution)
         try:
-            if MCP_V2 and scope["type"] == "http" and scope.get("method") == "POST":
-                async with _guard_upload(receive, headers, self.upload_slots) as guarded:
+            if MCP_V2 and scope["type"] == "http":
+                async with _guard_upload(receive, headers, self.upload_slots, scope.get("method")) as guarded:
                     await self.asgi_app(scope, guarded, send)
             else:
                 await self.asgi_app(scope, receive, send)

@@ -102,6 +102,10 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 with patch("app.server.httpx.AsyncClient") as upstream:
                     self.assertEqual((await client.post("/mcp", content=data)).status_code, 413)
                     self.assertEqual((await client.post("/mcp", content=chunks())).status_code, 413)
+                    for method in ("GET", "DELETE"):
+                        for auth in ({}, key):
+                            r = await client.request(method, "/mcp", headers=auth, content=chunks())
+                            self.assertEqual(r.status_code, 413)
                     invalid = {**key, "X-Typecast-Integration-Source": "unknown"}
                     self.assertEqual((await client.post("/mcp", headers=invalid, content=data)).status_code, 400)
                     for extra in [{"Mcp-Name": "get_voices"}, {"Mcp-Method": "tools/list"}]:
