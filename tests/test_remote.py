@@ -10,7 +10,9 @@ import httpx
 
 from app.main import main
 from app.server import (
+    MCP_V2,
     ApiKeyMiddleware,
+    ToolError,
     _api_headers,
     _quick_clone_audio,
     _request_api_key,
@@ -29,7 +31,6 @@ from app.server import (
     text_to_speech,
 )
 from click.testing import CliRunner
-from mcp.server.fastmcp.exceptions import ToolError
 from starlette.requests import Request
 
 
@@ -125,7 +126,7 @@ class RemoteModeTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(http_result.exit_code, 0)
         self.assertIn("MCP_REMOTE_MODE=true is required", http_result.output)
         uvicorn_run.assert_not_called()
-        app_run.assert_called_once_with(transport="sse")
+        app_run.assert_called_once_with(transport="sse", **({"host": "0.0.0.0", "port": 8000} if MCP_V2 else {}))
         self.assertEqual(local_sse_result.exit_code, 0)
 
         with patch("app.main.REMOTE_MODE", True), \

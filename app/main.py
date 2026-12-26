@@ -3,7 +3,7 @@ import os
 import click
 import uvicorn
 
-from app.server import REMOTE_MODE, app, create_http_app
+from app.server import MCP_V2, REMOTE_MODE, app, create_http_app
 
 
 @click.command()
@@ -20,6 +20,8 @@ def main(transport: str):
         raise click.ClickException("SSE is not supported in remote mode; use streamable-http")
     if transport == "streamable-http":
         uvicorn.run(create_http_app(), host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))
+    elif transport == "sse" and MCP_V2:
+        app.run(transport="sse", host="0.0.0.0", port=8000)
     else:
         app.run(transport=transport)
 

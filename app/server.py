@@ -15,11 +15,17 @@ from urllib.parse import quote, urlencode
 
 import anyio
 import httpx
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
+
+MCP_V2 = version("mcp").startswith("2.")
+if MCP_V2:
+    from mcp.server import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+else:
+    from mcp.server.fastmcp import FastMCP as MCPServer
+    from mcp.server.fastmcp.exceptions import ToolError
 
 from app.knowledge import TYPECAST_API_KNOWLEDGE
 
@@ -77,7 +83,7 @@ def _api_headers() -> dict[str, str]:
     return {"X-API-KEY": api_key, "User-Agent": _user_agent()}
 
 
-class TypecastMCP(FastMCP):
+class TypecastMCP(MCPServer):
     async def list_tools(self):
         tools = await super().list_tools()
         if not REMOTE_MODE:
@@ -86,11 +92,19 @@ class TypecastMCP(FastMCP):
             return [tool for tool in tools if tool.name in PUBLIC_TOOLS]
         return [tool for tool in tools if tool.name != "play_audio"]
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]):
+    async def call_tool(self, name: str, arguments: dict[str, Any], context=None):
         if REMOTE_MODE and name not in PUBLIC_TOOLS and not _request_api_key.get():
             raise ToolError("Authentication required. Send your Typecast API key as X-API-KEY or Bearer token.")
         if REMOTE_MODE and name == "play_audio":
             raise ToolError("play_audio is available only when the MCP server runs on your local computer.")
+        if MCP_V2:
+            try:
+                return await super().call_tool(name, arguments, context)
+            except UnexpectedToolError:
+                if not REMOTE_MODE:
+                    raise
+                # The SDK logs chained exceptions, including upstream payloads and rejected values.
+                raise ToolError("Typecast could not complete this request. Do not automatically retry.") from None
         return await super().call_tool(name, arguments)
 
 
@@ -217,15 +231,19 @@ def _audio_result(output_path: Path) -> str | dict:
 app = TypecastMCP(
     "typecast-api-mcp-server",
     instructions=TYPECAST_API_KNOWLEDGE,
-    host="0.0.0.0",
-    port=8000,
-    stateless_http=True,
+    log_level="WARNING" if REMOTE_MODE else "INFO",
+    **({"version": MCP_VERSION} if MCP_V2 else {"host": "0.0.0.0", "port": 8000, "stateless_http": True}),
 )
 
 
 def create_http_app():
     if not REMOTE_MODE:
         raise RuntimeError("MCP_REMOTE_MODE=true is required for Streamable HTTP")
+    if MCP_V2:
+        # A 25 MiB quick-clone sample expands to just over 33 MiB in base64.
+        return ApiKeyMiddleware(app.streamable_http_app(
+            host="0.0.0.0", stateless_http=True, max_request_body_size=40 * 1024 * 1024,
+        ))
     return ApiKeyMiddleware(app.streamable_http_app())
 
 
@@ -443,7 +461,7 @@ async def get_voices(
     async with httpx.AsyncClient() as client:
         response = await client.get(url, headers=_api_headers())
         if response.status_code != 200:
-            raise Exception(f"Failed to get voices: {response.status_code}")
+            raise ToolError(f"Failed to get voices: {response.status_code}")
         return [VoiceV3.model_validate(voice).model_dump() for voice in response.json()]
 
 
@@ -474,7 +492,7 @@ async def recommend_voices(query: str, count: int = 5) -> list[dict]:
     async with httpx.AsyncClient() as client:
         response = await client.get(url, headers=_api_headers())
         if response.status_code != 200:
-            raise Exception(f"Failed to recommend voices: {response.status_code}")
+            raise ToolError(f"Failed to recommend voices: {response.status_code}")
         return [RecommendedVoice(**voice).model_dump() for voice in response.json()]
 
 
@@ -495,7 +513,7 @@ async def get_voice(voice_id: str) -> dict:
     async with httpx.AsyncClient() as client:
         response = await client.get(url, headers=_api_headers())
         if response.status_code != 200:
-            raise Exception(f"Failed to get voice: {response.status_code}")
+            raise ToolError(f"Failed to get voice: {response.status_code}")
         return VoiceV3.model_validate(response.json()).model_dump()
 
 
@@ -549,7 +567,7 @@ async def clone_voice(
         )
 
     if response.status_code not in {200, 201}:
-        raise Exception(f"Failed to clone voice: {response.status_code}, {response.text}")
+        raise ToolError(f"Failed to clone voice: {response.status_code}")
 
     payload = response.json()
     result = payload.get("result") or payload.get("data") or payload
@@ -558,7 +576,7 @@ async def clone_voice(
 
     voice_id = result.get("voice_id") or result.get("voiceId")
     if not voice_id:
-        raise ValueError(f"Failed to extract voice_id from clone response: {payload}")
+        raise ToolError("Missing voice_id in clone response. Do not automatically retry.")
     if not voice_id.startswith("uc_"):
         raise ValueError("Only cloned voice IDs that start with 'uc_' can be deleted.")
 
@@ -612,7 +630,7 @@ async def create_professional_voice(
             files=[("files", (filename, audio_content, content_type))],
         )
     if response.status_code != 202:
-        raise Exception(f"Failed to start professional clone: {response.status_code}, {response.text}")
+        raise ToolError(f"Failed to start professional clone: {response.status_code}")
     return CustomVoice.model_validate(response.json()).model_dump(exclude_none=True)
 
 
@@ -622,7 +640,7 @@ async def get_custom_voices() -> list[dict]:
     async with httpx.AsyncClient() as client:
         response = await client.get(f"{API_HOST}/v1/custom-voices", headers=_api_headers())
     if response.status_code != 200:
-        raise Exception(f"Failed to get custom voices: {response.status_code}")
+        raise ToolError(f"Failed to get custom voices: {response.status_code}")
     return [CustomVoice.model_validate(voice).model_dump(exclude_none=True) for voice in response.json()]
 
 
@@ -636,7 +654,7 @@ async def get_custom_voice(voice_id: str) -> dict:
             f"{API_HOST}/v1/custom-voices/{quote(voice_id, safe='')}", headers=_api_headers()
         )
     if response.status_code != 200:
-        raise Exception(f"Failed to get custom voice: {response.status_code}")
+        raise ToolError(f"Failed to get custom voice: {response.status_code}")
     return CustomVoice.model_validate(response.json()).model_dump(exclude_none=True)
 
 
@@ -661,7 +679,7 @@ async def delete_cloned_voice(voice_id: str) -> dict:
         )
 
     if response.status_code not in {200, 204}:
-        raise Exception(f"Failed to delete cloned voice: {response.status_code}, {response.text}")
+        raise ToolError(f"Failed to delete cloned voice: {response.status_code}")
 
     return {"id": voice_id, "voice_id": voice_id, "success": True}
 
@@ -754,7 +772,7 @@ async def text_to_speech(
             headers=_api_headers(),
         )
         if response.status_code != 200:
-            raise Exception(f"Failed to generate speech: {response.status_code}, {response.text}")
+            raise ToolError(f"Failed to generate speech: {response.status_code}")
 
         safe_text = _sanitize_for_filename(re.sub(r'\s+', '', text[:10]))
         safe_voice = _sanitize_for_filename(voice_id)
@@ -898,10 +916,7 @@ async def text_to_speech_stream(
             headers=_api_headers(),
         ) as response:
             if response.status_code != 200:
-                body = await response.aread()
-                raise Exception(
-                    f"Failed to stream speech: {response.status_code}, {body.decode(errors='ignore')}"
-                )
+                raise ToolError(f"Failed to stream speech: {response.status_code}")
 
             with output_path.open("wb") as f:
                 async for chunk in response.aiter_bytes():
@@ -936,9 +951,7 @@ async def get_my_subscription() -> dict:
     ) as client:
         response = await client.get(url, headers=_api_headers())
         if response.status_code != 200:
-            raise Exception(
-                f"Failed to get subscription: {response.status_code}, {response.text}"
-            )
+            raise ToolError(f"Failed to get subscription: {response.status_code}")
         return response.json()
 
 
@@ -1052,9 +1065,7 @@ async def text_to_speech_with_timestamps(
             headers=_api_headers(),
         )
         if response.status_code != 200:
-            raise Exception(
-                f"Failed to generate timestamped speech: {response.status_code}, {response.text}"
-            )
+            raise ToolError(f"Failed to generate timestamped speech: {response.status_code}")
 
     payload = response.json()
 
